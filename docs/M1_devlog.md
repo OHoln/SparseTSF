@@ -70,6 +70,9 @@
 - `SparseTSF/M1_開發紀錄.md` → `SparseTSF/docs/M1_devlog.md`（依使用者同意改為全英文檔名，避免 git 顯示中文跳脫碼）。
 - `.gitignore` 新增 `checkpoints/`。
 - `final/CLAUDE.md`（不進 git，屬個人指示）：spec 路徑改為 `SparseTSF/docs/spec.md`，註明路徑都相對於 repo 根目錄，並加入開發紀錄位置與 remote 設定。
+- commit `9635f09`（在 `m1-auto-period` 上）：加入 `docs/spec.md`、`docs/M1_devlog.md` 與 `.gitignore` 的變更。
+- 用 `gh repo create OHoln/SparseTSF --private` 建立 repo，並以 `gh repo view` 確認為 PRIVATE、目前是空的；加為 `origin`，保留 `upstream`。
+- 使用者確認後推送 `main`（`956823c`，與官方相同）和 `m1-auto-period`（`9635f09`）到 `origin`，兩個分支都已設定追蹤遠端；以 `git ls-remote` 確認遠端有這兩個分支，預設分支為 `main`。組員尚未加為 collaborator（需使用者在 GitHub 網頁操作）。
 - 規劃中但尚未建立的項目（git 不追蹤空資料夾，等實際有檔案時才建立）：`auto_period.py`、`tests/`、`scripts/M1/`、`results.csv`、`auto_period_cache/`。
 
 ---
