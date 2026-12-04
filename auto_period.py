@@ -5,7 +5,7 @@ Pipeline (docs/spec.md, section M1):
   2. FFT       : rFFT amplitude averaged over channels, DC removed;
                  top-k distinct periods p = round(N / f) with 2 <= p <= L/4
   3. ACF check : ACF of the raw (undifferenced) series, averaged over channels;
-                 keep p if ACF(p) is a local maximum and ACF(p) >= acf_thr
+                 keep p if ACF(p) is a local maximum and ACF(p) >= acf_thr (0.2)
   4. harmonics : if 2p or 3p (+-1) also passed and its ACF >= harm_ratio*ACF(p),
                  p is merged into that multiple (12 -> 24)
   5. no period : nothing passed -> w = 2, confidence = max candidate ACF
@@ -95,7 +95,9 @@ def _divisors_in(p, lo, hi):
     return [d for d in range(lo, hi + 1) if p % d == 0]
 
 
-def estimate_period(train, L, k=5, acf_thr=0.3, harm_ratio=0.9, long_thr=48,
+# Thresholds are fixed after tuning on synthetic data only (docs/M1_devlog.md,
+# step 2): acf_thr 0.3 -> 0.2 on 2026-12-04; harm_ratio 0.9 and long_thr 48 kept.
+def estimate_period(train, L, k=5, acf_thr=0.2, harm_ratio=0.9, long_thr=48,
                     max_divisor=24, max_final=5, refine=True):
     """Estimate the period w from a training array of shape (T, C).
 
