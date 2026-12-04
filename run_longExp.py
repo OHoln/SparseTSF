@@ -32,6 +32,16 @@ parser.add_argument('--pred_len', type=int, default=96, help='prediction sequenc
 parser.add_argument('--period_len', type=int, default=24, help='period length')
 parser.add_argument('--model_type', default='mlp', help='model type: linear/mlp')
 
+# M1: automatic period estimation (auto_period.py / m1_select.py)
+parser.add_argument('--auto_period', action='store_true', default=False,
+                    help='replace --period_len with the period estimated from the training split')
+parser.add_argument('--ap_k', type=int, default=5, help='number of FFT candidates for auto_period')
+parser.add_argument('--seed', type=int, default=None,
+                    help='run a single seed instead of the first --itr seeds of fix_seed_list')
+parser.add_argument('--exp_name', type=str, default='M1', help='"exp" column of results.csv')
+parser.add_argument('--no_results_csv', action='store_true', default=False,
+                    help='do not append a row to results.csv')
+
 
 # PatchTST
 parser.add_argument('--fc_dropout', type=float, default=0.05, help='fully connected dropout')
@@ -102,44 +112,24 @@ if args.use_gpu and args.use_multi_gpu:
     args.device_ids = [int(id_) for id_ in device_ids]
     args.gpu = args.device_ids[0]
 
+Exp = Exp_Main
+
+# M1: the period comes from the training split (+ validation choice among candidates)
+variant = 'default'
+if args.auto_period:
+    from m1_select import select_period
+    args.period_len, _ = select_period(args, Exp)
+    variant = 'auto'
+
 print('Args in experiment:')
 print(args)
 
-Exp = Exp_Main
+seeds = [args.seed] if args.seed is not None else list(fix_seed_list[:args.itr])
 
-if args.is_training:
-    for ii in range(args.itr):
-        random.seed(fix_seed_list[ii])
-        torch.manual_seed(fix_seed_list[ii])
-        np.random.seed(fix_seed_list[ii])
-        # setting record of experiments
-        setting = '{}_{}_{}_ft{}_sl{}_pl{}_{}_{}_{}_seed{}'.format(
-            args.model_id,
-            args.model,
-            args.data,
-            args.features,
-            args.seq_len,
-            args.pred_len,
-            args.model_type,
-            args.des,
-            ii,
-            fix_seed_list[ii])
 
-        exp = Exp(args)  # set experiments
-        print('>>>>>>>start training : {}>>>>>>>>>>>>>>>>>>>>>>>>>>'.format(setting))
-        exp.train(setting)
-
-        print('>>>>>>>testing : {}<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'.format(setting))
-        exp.test(setting)
-
-        if args.do_predict:
-            print('>>>>>>>predicting : {}<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'.format(setting))
-            exp.predict(setting, True)
-
-        torch.cuda.empty_cache()
-else:
-    ii = 0
-    setting = '{}_{}_{}_ft{}_sl{}_pl{}_{}_{}_{}_seed{}'.format(
+def make_setting(ii, seed):
+    # _w{period_len} added for M1: runs with different w must not share a checkpoint folder
+    return '{}_{}_{}_ft{}_sl{}_pl{}_{}_w{}_{}_{}_seed{}'.format(
         args.model_id,
         args.model,
         args.data,
@@ -147,9 +137,43 @@ else:
         args.seq_len,
         args.pred_len,
         args.model_type,
+        args.period_len,
         args.des,
         ii,
-        fix_seed_list[ii])
+        seed)
+
+
+if args.is_training:
+    for ii, seed in enumerate(seeds):
+        random.seed(seed)
+        torch.manual_seed(seed)
+        np.random.seed(seed)
+        # setting record of experiments
+        setting = make_setting(ii, seed)
+
+        exp = Exp(args)  # set experiments
+        print('>>>>>>>start training : {}>>>>>>>>>>>>>>>>>>>>>>>>>>'.format(setting))
+        exp.train(setting)
+
+        print('>>>>>>>testing : {}<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'.format(setting))
+        mse, mae = exp.test(setting)
+
+        if not args.no_results_csv:
+            from m1_select import append_result, dataset_name
+            append_result(dict(
+                exp=args.exp_name, model=args.model, dataset=dataset_name(args), L=args.seq_len,
+                H=args.pred_len, w=args.period_len, variant=variant, train_ratio=1.0,
+                corruption='none', seed=seed, mse=float(mse), mae=float(mae),
+                params=sum(p.numel() for p in exp.model.parameters()),
+                epoch_time_s=float(np.mean(exp.epoch_times))))
+
+        if args.do_predict:
+            print('>>>>>>>predicting : {}<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'.format(setting))
+            exp.predict(setting, True)
+
+        torch.cuda.empty_cache()
+else:
+    setting = make_setting(0, seeds[0])
 
     exp = Exp(args)  # set experiments
     print('>>>>>>>testing : {}<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'.format(setting))
