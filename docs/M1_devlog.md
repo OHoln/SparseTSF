@@ -79,8 +79,39 @@
 
 ## 步驟 1：裁切規則（L 不整除 w）
 
-使用者已同意改法（2026-12-04），但要求先處理 git 與環境（步驟 0.5）再實作。
+使用者已同意改法（2026-12-04），並要求先處理 git 與環境（步驟 0.5、0.6）再實作。狀態：**已實作，單元測試通過；尚未在真實資料上訓練。**
 
-狀態：**已提出改法，等待確認，尚未修改程式。**
+（過程紀錄：最初把原始檔備份到 Claude 的暫存區當比對基準；實作時改成在測試檔內放一份官方 commit `956823c` 的原始模型凍結副本，讓比對可重現，不依賴暫存檔。）
 
-- 已備份原始 `models/SparseTSF.py` 到暫存區，作為 w = 24 逐位元比對的基準。
+### 問題重現（修改前）
+原始模型在 L = 720 時，w = 7 或 17 會直接報錯：
+- w = 7：`RuntimeError: shape '[-1, 102, 7]' is invalid for input of size 10080`
+- w = 17：`RuntimeError: shape '[-1, 42, 17]' is invalid for input of size 10080`
+
+### 修改內容（`models/SparseTSF.py`，commit `dc2e3fc`）
+- `__init__`：
+  - `seg_num_x = L // w`（n）
+  - `seg_num_y = ceil(H / w)`（m，原本是 `H // w`）
+  - 新增 `x_len = n·w`、`y_len = m·w`
+  - 加上 `assert 1 <= w <= L`
+  - 卷積核 `1 + 2*(w//2)` 與 padding `w//2` 不變。
+- `forward`：
+  1. 先取 `x[:, -x_len:, :]`，只保留最近 n·w 點，平均值也只用這段計算。
+  2. 卷積與 reshape 改用 `x_len`。
+  3. 上採樣 reshape 成 `y_len` 後，取前 H 點。
+- w 同時整除 L 與 H 時，`x_len = L`、`y_len = H`，切片不改變任何值，運算與原版完全相同。
+
+### 驗證（`tests/test_crop_rule.py`，執行 `python tests/test_crop_rule.py`，CPU）
+結果 4/4 通過：
+| 測試 | 內容 | 結果 |
+| --- | --- | --- |
+| w = 24 與原版一致 | L = 720，H ∈ {96, 192, 336, 720}，linear 與 mlp；相同權重下 forward 輸出 `torch.equal`，且同步做 5 步 Adam（lr 0.02）後所有參數仍 `torch.equal` | 通過 |
+| 不整除的 w | w ∈ {7, 17, 5, 23, 25, 48, 168}，H ∈ {96, 720}，linear 與 mlp：輸出形狀 (B, H, C)、linear 權重形狀 (m, n)、卷積核大小正確；合成週期資料上訓練 30 步，loss 有限且下降 | 通過 |
+| 只用最後 n·w 點 | w = 7、17：只改動被裁掉的最前 6 點，輸出不變 | 通過 |
+| 單通道 | enc_in = 1（對應 `--features S`），w = 17 | 通過 |
+
+### 限制與未驗證
+- 測試只在 CPU 上做；CUDA 上的卷積不保證逐位元確定，所以 GPU 上的「完全一致」沒有另外驗證。
+- `dataset/` 尚未放入，還沒用 `run_longExp.py` 在 ETTh1 上實際訓練 w = 7、17。資料放入後要補跑並記錄。
+- CLAUDE.md 要求通知成員 A 裁切規則已完成，避免重複實作：已寫在 commit 訊息，**實際通知 A 由使用者負責**。
+- 小插曲：第一次提交（`dc2e3fc`）時，開發紀錄的這段更新因為文字比對失敗沒寫進去，所以另外補了一個 commit。
