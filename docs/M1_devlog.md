@@ -310,3 +310,53 @@
 
 ### 清理（2026-12-05）
 使用者曾自行執行 ETTh2、Electricity，中途中斷，留下 `scripts/M1/etth2.sh`、`scripts/M1/electricity.sh`、兩個估計快取，以及 `results.csv` 中 33 列未 commit 的結果（ETTh2 24 列、Electricity 9 列）。依使用者決定全部刪除，`results.csv` 還原為上次 commit 的版本（ETTh1、ETTm1 共 48 列），這兩個資料集之後重跑。`logs/M1/` 中對應的 log 不在 git 內，未刪除。
+
+## 步驟 6：換到另一台電腦（2026-12-05）
+
+> 本節的環境差異只是**以防萬一的紀錄**。若之後的結果顯示沒有造成影響，可以忽略。
+
+### 原因
+整個 `final/` 資料夾（含 `.git` 與 `dataset/`）從原電腦複製到新電腦。原電腦用的 pandas 1.5.3 官方不支援 Python 3.12（原電腦是另外裝上的，可以正常執行），新電腦無法直接安裝同一版本。使用者決定採用方案一：Python 3.12 + pandas 2.2.3，其餘套件維持原版本。torch 是例外，見下表。
+
+### 新電腦實際環境（以指令查證：`python -c "import ..."`、`python -m pip list`、`nvidia-smi`）
+| 項目 | 新電腦 | 原電腦 |
+| --- | --- | --- |
+| Python | 3.12.10（Microsoft Store 版，`python` 指向 `%LOCALAPPDATA%\Microsoft\WindowsApps\python.exe`） | 3.12.1（`C:\Python312\python.exe`） |
+| pandas | **2.2.3** | 1.5.3 |
+| numpy | 1.26.3 | 1.26.3 |
+| torch | **2.7.0+cu128**（CUDA 12.8） | 2.6.0+cu126 |
+| scikit-learn | 1.4.2 | 1.4.2 |
+| matplotlib | 3.9.0 | 3.9.0 |
+| GPU | **NVIDIA GeForce RTX 5050 Laptop GPU**（8 GB，驅動 592.00） | NVIDIA GeForce RTX 3070（8 GB） |
+| `torch.cuda.is_available()` | True | True |
+
+- torch 與原先預期的「維持 2.6.0+cu126」不同。使用者說明：RTX 5050 需要 cu128 才能使用，所以裝的是 2.7.0+cu128。
+- 新電腦沒有 conda，也沒有 `py` 啟動器，不使用虛擬環境。
+
+### 環境驗證（新電腦）
+| 測試 | 新電腦 | 原電腦 |
+| --- | --- | --- |
+| `python tests/test_crop_rule.py` | 4/4 通過 | 4/4 通過 |
+| `python tests/test_auto_period.py` | 10/10 通過 | 10/10 通過 |
+
+跑完後 `git status` 是乾淨的，測試沒有產生或修改檔案。
+
+### 跨電腦對照（ETTh1、L = 720、H = 96、種子 2023、w = 24）
+新電腦用 `scripts/M1/etth1.sh` 的參數（`--period_len 24`，即 default 組）跑一次，並加上 `--no_results_csv`，不寫入 `results.csv`。log 在 `logs/M1/xmachine_ETTh1_default_720_96_seed2023.log`（不在 git 內）。
+
+| | MSE | MAE |
+| --- | --- | --- |
+| 新電腦 | 0.36227259039878845 | 0.38859280943870544 |
+| 原電腦 default 列（`results.csv`） | 0.36227259039878845 | 0.38859283924102783 |
+| 差值（新 − 原 default） | 0 | −2.98e-8 |
+| 原電腦 auto 列（`results.csv`，同為 w = 24） | 0.36227259039878845 | 0.38859280943870544 |
+| 差值（新 − 原 auto） | 0 | 0 |
+
+- MSE 完全相同。MAE 和原電腦 auto 列完全相同，和 default 列差 −2.98e-8（float32 的一個最小位數）。原電腦的 default 列與 auto 列本身就有這個差距（見步驟 4）。
+- 兩台電腦都在第 12 個 epoch early stop。逐 epoch 比對 log：Train Loss 全部相同；有 4 個 epoch 的 Vali Loss 或 Test Loss 在第 7 位小數差 1。
+- 這些微小差異**沒有查證原因**。可能和 GPU、torch/CUDA 版本或 GPU 運算的非決定性有關，但都未確認。就這一次執行來看，換電腦沒有讓結果出現可察覺的差異。這只是單一設定（ETTh1、H = 96、一個種子）的對照，不代表所有資料集都一樣。
+
+### 結果歸屬
+- `results.csv` 中 ETTh1、ETTm1 的結果（共 48 列）是在**原電腦**跑的（RTX 3070、pandas 1.5.3、torch 2.6.0+cu126）。
+- 之後的資料集（從 ETTh2、Electricity 重跑開始）在**新電腦**跑。
+- `epoch_time_s` 受硬體影響，**不可跨電腦比較**。比較訓練時間時，只能比同一台電腦跑出的結果。
