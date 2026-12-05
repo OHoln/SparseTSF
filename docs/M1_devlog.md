@@ -533,3 +533,28 @@
 ### 對照驗收
 - 第 3 項（Exchange 被標為 no_period，或 confidence 明顯低於其他）：標為 no_period，**通過**；confidence 本身偏高，報告需說明。
 - 第 4 項：不適用（沒有論文 w）。
+
+## 步驟 11：Traffic（新電腦，2026-12-06，M1 v1）
+
+### 執行
+- 新增 `scripts/M1/traffic.sh`：與 `etth1.sh` 逐行比對，差異只有 `--data custom`、enc_in 862、batch **128**、學習率 **0.03**，都依官方 `scripts/SparseTSF/linear/traffic.sh`（論文 w = 24）。
+- Traffic auto 02:40–04:24，Traffic default 04:24–06:10，各 4 個 H × 3 個種子，都 exit 0；24 個 log 沒有 error、traceback 或 nan。`results.csv` 由 133 行變成 157 行。dataset 欄是 `traffic`。
+
+### 訓練段估計（v1，快取 `auto_period_cache/traffic_L720_k5.json`）
+- 偵測主週期 24（confidence 0.740），最終候選 [24]，驗證集額外訓練 0 次。其他 FFT 候選 12、8、5、6 的 ACF 都低於 0.2，不通過。
+
+### 測試結果（auto 與 default 的 w 都是 24；3 種子平均 ± 標準差）
+| H | MSE | MAE | 參數量 |
+| --- | --- | --- | --- |
+| 96 | 0.3889 ± 0.0003 | 0.2673 | 145 |
+| 192 | 0.3991 ± 0.0003 | 0.2706 | 265 |
+| 336 | 0.4107 ± 0.0004 | 0.2758 | 445 |
+| 720 | 0.4478 ± 0.0022 | 0.2962 | 925 |
+
+- auto 與 default 逐個（H, 種子）比較，12 組的 MSE、MAE **完全相同**（差 0）。
+- 這些數字尚未與論文表格逐一對照。
+- `epoch_time_s` 約 16–24 秒（新電腦），不可與 ETTh1、ETTm1 比較。
+
+### 對照驗收
+- 第 2 項（主週期）：24，通過。
+- 第 4 項：w 與論文相同，差距 0，四個 H 都通過；額外訓練 0 次。
