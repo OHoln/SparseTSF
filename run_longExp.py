@@ -36,6 +36,8 @@ parser.add_argument('--model_type', default='mlp', help='model type: linear/mlp'
 parser.add_argument('--auto_period', action='store_true', default=False,
                     help='replace --period_len with the period estimated from the training split')
 parser.add_argument('--ap_k', type=int, default=5, help='number of FFT candidates for auto_period')
+parser.add_argument('--ap_version', type=str, default='v1', choices=['v1', 'v2'],
+                    help='auto_period preset (auto_period.PRESETS); results.csv variant is "auto" for v1, "auto_v2" for v2')
 parser.add_argument('--seed', type=int, default=None,
                     help='run a single seed instead of the first --itr seeds of fix_seed_list')
 parser.add_argument('--exp_name', type=str, default='M1', help='"exp" column of results.csv')
@@ -119,7 +121,7 @@ variant = 'default'
 if args.auto_period:
     from m1_select import select_period
     args.period_len, _ = select_period(args, Exp)
-    variant = 'auto'
+    variant = 'auto' if args.ap_version == 'v1' else 'auto_' + args.ap_version
 
 print('Args in experiment:')
 print(args)

@@ -18,7 +18,7 @@ import time
 import numpy as np
 import torch
 
-from auto_period import estimate_period
+from auto_period import estimate_period, PRESETS
 from data_provider.data_factory import data_provider
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -44,8 +44,14 @@ def set_seed(seed):
     np.random.seed(seed)
 
 
+def ap_version(args):
+    return getattr(args, 'ap_version', 'v1')
+
+
 def _cache_path(args):
-    return os.path.join(CACHE_DIR, '{}_L{}_k{}.json'.format(dataset_name(args), args.seq_len, args.ap_k))
+    # v1 keeps its original file name so earlier caches stay valid
+    suffix = '' if ap_version(args) == 'v1' else '_' + ap_version(args)
+    return os.path.join(CACHE_DIR, '{}_L{}_k{}{}.json'.format(dataset_name(args), args.seq_len, args.ap_k, suffix))
 
 
 def _load(path):
@@ -70,12 +76,12 @@ def estimate_cached(args):
         return cache
     train_set, _ = data_provider(args, 'train')
     train = np.asarray(train_set.data_x)
-    res = estimate_period(train, L=args.seq_len, k=args.ap_k)
+    res = estimate_period(train, L=args.seq_len, k=args.ap_k, **PRESETS[ap_version(args)])
     cache = dict(dataset=dataset_name(args), data_path=args.data_path, train_shape=list(train.shape),
                  estimate=res.to_dict(), selections={})
     _save(path, cache)
-    print('[M1] estimate for {}: w={} detected={} no_period={} confidence={:.3f} final={}'.format(
-        cache['dataset'], res.w, res.detected_period, res.no_period, res.confidence, res.final_candidates))
+    print('[M1] estimate ({}) for {}: w={} detected={} no_period={} confidence={:.3f} final={}'.format(
+        ap_version(args), cache['dataset'], res.w, res.detected_period, res.no_period, res.confidence, res.final_candidates))
     return cache
 
 

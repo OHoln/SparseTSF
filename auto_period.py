@@ -97,9 +97,40 @@ def _divisors_in(p, lo, hi):
 
 # Thresholds are fixed after tuning on synthetic data only (docs/M1_devlog.md,
 # step 2): acf_thr 0.3 -> 0.2 on 2026-12-04; harm_ratio 0.9 and long_thr 48 kept.
+def _pick_divisors(p, max_divisor, max_final, how):
+    divs = _divisors_in(p, 2, max_divisor)            # ascending
+    if how == 'largest' or len(divs) <= max_final:
+        picked = divs[-max_final:]
+    elif how == 'spread':
+        # evenly spaced by rank over all divisors, always keeping the smallest and largest
+        idx = np.unique(np.round(np.linspace(0, len(divs) - 1, max_final)).astype(int))
+        picked = [divs[i] for i in idx]
+    else:
+        raise ValueError('divisor_pick must be "largest" or "spread"')
+    return sorted(picked, reverse=True)
+
+
+# Named presets. v1 is the version used for every result up to 2026-12-06 and stays the
+# default so earlier results reproduce exactly; v2 adds the two changes chosen on
+# synthetic data / the validation split (docs/M1_devlog.md).
+PRESETS = {
+    'v1': dict(peak_tol=0, divisor_pick='largest'),
+    'v2': dict(peak_tol=1, divisor_pick='spread'),
+}
+
+
 def estimate_period(train, L, k=5, acf_thr=0.2, harm_ratio=0.9, long_thr=48,
-                    max_divisor=24, max_final=5, refine=True):
+                    max_divisor=24, max_final=5, refine=True, peak_tol=0,
+                    divisor_pick='largest'):
     """Estimate the period w from a training array of shape (T, C).
+
+    peak_tol: 0 = spec (ACF(p) itself must be a local maximum). With peak_tol = t > 0 a
+        candidate passes the local-max check if the ACF has a local maximum within
+        p +- t, and passed candidates within t of each other count as one peak, kept
+        at the member with the largest FFT amplitude (the others get merged_into it).
+    divisor_pick: for p > long_thr, which divisors in [2, max_divisor] to keep when
+        there are more than max_final: 'largest' (v1) or 'spread' (evenly spaced by
+        rank, always including the smallest and the largest).
 
     refine: the FFT grid is coarse for long periods (bin spacing ~ p^2 / N, e.g.
         about 3 for p = 168, N = 8639), so round(N / f) can miss the true lag by
@@ -142,12 +173,26 @@ def estimate_period(train, L, k=5, acf_thr=0.2, harm_ratio=0.9, long_thr=48,
     # step 3: ACF verification on the raw series
     for c in cands:
         c.acf = float(acf[c.period])
-        c.local_max = bool(_is_local_max(acf, c.period))
+        lags = range(max(2, c.period - peak_tol), min(max_lag - 1, c.period + peak_tol) + 1)
+        c.local_max = bool(any(_is_local_max(acf, q) for q in lags))
         c.passed = c.local_max and c.acf >= acf_thr
 
     passed = sorted([c for c in cands if c.passed], key=lambda c: c.period)
     params = dict(L=L, k=k, acf_thr=acf_thr, harm_ratio=harm_ratio, long_thr=long_thr,
-                  max_divisor=max_divisor, max_final=max_final, refine=refine, N=N)
+                  max_divisor=max_divisor, max_final=max_final, refine=refine, N=N,
+                  peak_tol=peak_tol, divisor_pick=divisor_pick)
+
+    # peak_tol > 0: passed candidates within peak_tol of each other are one peak,
+    # kept at the member with the largest FFT amplitude
+    if peak_tol > 0:
+        for c in sorted(passed, key=lambda c: c.amplitude, reverse=True):
+            if c.merged_into is not None:
+                continue
+            for q in passed:
+                if q is not c and q.merged_into is None and abs(q.period - c.period) <= peak_tol \
+                        and q.amplitude <= c.amplitude:
+                    q.merged_into = c.period
+    heads = [c for c in passed if c.merged_into is None]
 
     # step 5: no period
     if not passed:
@@ -157,9 +202,9 @@ def estimate_period(train, L, k=5, acf_thr=0.2, harm_ratio=0.9, long_thr=48,
 
     # step 4: merge harmonics into their multiple (2p first, then 3p; tolerance +-1)
     by_period = {c.period: c for c in passed}
-    for c in passed:
+    for c in heads:
         for mult in (2, 3):
-            target = [q for q in by_period.values()
+            target = [q for q in heads
                       if q is not c and abs(q.period - mult * c.period) <= 1
                       and q.acf >= harm_ratio * c.acf]
             if target:
@@ -182,7 +227,7 @@ def estimate_period(train, L, k=5, acf_thr=0.2, harm_ratio=0.9, long_thr=48,
     # step 6: long periods -> largest divisors in [2, max_divisor]
     final = []
     for p in survivors:
-        opts = [p] if p <= long_thr else sorted(_divisors_in(p, 2, max_divisor), reverse=True)[:max_final]
+        opts = [p] if p <= long_thr else _pick_divisors(p, max_divisor, max_final, divisor_pick)
         for o in opts:
             if o not in final:
                 final.append(o)

@@ -106,6 +106,50 @@ def test_single_channel_and_constant_channel():
     assert estimate_period(x2, L).w == 24
 
 
+# ---- v2 preset (docs/M1_devlog.md, step 8) ---------------------------------------
+from auto_period import PRESETS  # noqa: E402
+V2 = PRESETS['v2']
+
+
+def test_v1_is_the_default():
+    for s in range(3):
+        x = syn.periodic([24, 168], seed=s)
+        assert estimate_period(x, L).to_dict() == estimate_period(x, L, **PRESETS['v1']).to_dict()
+
+
+def test_v2_flat_acf_long_period():
+    # Weather-like flat ACF: v1 misses 144 by one step (diagnostic C), v2 must not
+    for s in range(10):
+        r = estimate_period(syn.smooth_periodic(144, ar_std=0.05, seed=s), L, **V2)
+        assert r.detected_period == 144, (s, r.detected_period, r.no_period)
+        assert r.final_candidates == [24, 16, 8, 4, 2], (s, r.final_candidates)
+
+
+def test_v2_spread_divisors():
+    r = estimate_period(syn.periodic([96], T=syn.ETTM_TRAIN_T, seed=0), L, **V2)
+    assert r.detected_period == 96 and r.final_candidates == [24, 12, 8, 4, 2], r.final_candidates
+    r = estimate_period(syn.periodic([144], T=syn.WEATHER_TRAIN_T, seed=0), L, **V2)
+    assert r.detected_period == 144 and r.final_candidates == [24, 16, 8, 4, 2], r.final_candidates
+
+
+def test_v2_keeps_earlier_scenarios():
+    for s in SEEDS:
+        assert estimate_period(syn.periodic([24], seed=s), L, **V2).w == 24, s
+        assert estimate_period(syn.periodic([24, 168], seed=s), L, **V2).w == 24, s
+        assert estimate_period(syn.periodic([24], harmonics=(0.4, 1.0), seed=s), L, **V2).w == 24, s
+        r = estimate_period(syn.random_walk(seed=s), L, **V2)
+        assert r.no_period and r.w == 2, s
+        r = estimate_period(syn.ar1(seed=s), L, **V2)
+        assert r.no_period and r.w == 2, s
+
+
+def test_v2_near_duplicates_are_one_peak():
+    r = estimate_period(syn.smooth_periodic(144, ar_std=0.05, seed=0), L, **V2)
+    heads = [c for c in r.candidates if c.passed and c.merged_into is None]
+    periods = sorted(c.period for c in heads)
+    assert all(b - a > 1 for a, b in zip(periods, periods[1:])), periods
+
+
 if __name__ == '__main__':
     tests = [v for k, v in list(globals().items()) if k.startswith('test_')]
     failed = 0

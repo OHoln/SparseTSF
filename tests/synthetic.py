@@ -60,3 +60,27 @@ def ar1(phi=0.9, T=ETTH_TRAIN_T, C=7, seed=0):
     for i in range(1, T):
         x[i] = phi * x[i - 1] + e[i]
     return x
+
+
+def smooth_periodic(period, T=WEATHER_TRAIN_T, C=21, ar_phi=0.995, ar_std=0.1,
+                    white=0.05, seed=0):
+    """Weather-like long period with a FLAT ACF around the period (M1 diagnostic C).
+
+    One pure sinusoid per channel (no harmonics) plus strongly autocorrelated AR(1)
+    noise. A sinusoid's ACF is flat near its peak (cos(2*pi*d/period) ~ 1 for small d),
+    so with noise the local maximum of the ACF can land 1 step away from the period.
+    ar_std : std of the AR(1) innovations (stationary std = ar_std / sqrt(1 - ar_phi^2))
+    """
+    rng = np.random.default_rng(seed)
+    t = np.arange(T, dtype=np.float64)
+    x = np.empty((T, C))
+    for c in range(C):
+        s = rng.uniform(0.7, 1.3) * np.sin(2 * np.pi * t / period + rng.uniform(0, 2 * np.pi))
+        e = ar_std * rng.standard_normal(T)
+        a = np.empty(T)
+        a[0] = e[0]
+        for i in range(1, T):
+            a[i] = ar_phi * a[i - 1] + e[i]
+        s += a + white * rng.standard_normal(T)
+        x[:, c] = rng.uniform(0.5, 20) * s + rng.uniform(-50, 50)
+    return x
