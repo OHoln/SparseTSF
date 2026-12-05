@@ -360,3 +360,50 @@
 - `results.csv` 中 ETTh1、ETTm1 的結果（共 48 列）是在**原電腦**跑的（RTX 3070、pandas 1.5.3、torch 2.6.0+cu126）。
 - 之後的資料集（從 ETTh2、Electricity 重跑開始）在**新電腦**跑。
 - `epoch_time_s` 受硬體影響，**不可跨電腦比較**。比較訓練時間時，只能比同一台電腦跑出的結果。
+
+## 步驟 7：ETTh2、Electricity 重跑（新電腦，2026-12-05 至 12-06）
+
+### 執行
+- 原電腦中斷時留下的舊 log（ETTh2 24 個、Electricity 11 個）先移到 `logs/M1/old_machine_interrupted/` 保留，避免被同名檔覆蓋（`logs/` 不在 git 內）。
+- 新增 `scripts/M1/etth2.sh`、`scripts/M1/electricity.sh`：由 `etth1.sh` 改出，與 `etth1.sh` 逐行比對過，差異只有以下幾處，參數都依官方 `scripts/SparseTSF/linear/` 的腳本：
+  - ETTh2：學習率 **0.03**（與 ETTh1、ETTm1 的 0.02 不同）；其餘同 ETTh1（enc_in 7、batch 256）。
+  - Electricity：`--data custom`、`--data_path electricity.csv`、enc_in 321、batch **128**、學習率 0.02。
+  - 兩者論文預設 w 都是 24，另加 `--num_workers 0`、`--seed`，與前面相同。
+- 順序：ETTh2 auto → ETTh2 default → Electricity auto → Electricity default，各 4 個 H × 3 個種子（2023、2024、2025）。在新電腦（RTX 5050）背景執行，ETTh2 約 6.5 分鐘（12-05 23:40–23:46），Electricity 約 2 小時 12 分（12-05 23:46 – 12-06 01:59）。
+- 全部 exit 0；48 個 log 都沒有 error、traceback 或 nan。`results.csv` 由 49 行（表頭 + 48 列）變成 97 行，`git diff` 只有 48 行新增、沒有刪改原有列；新增列沒有缺值。
+- 注意：Electricity 在 `results.csv` 的 dataset 欄是 `electricity`（小寫），ETTh2 是 `ETTh2`。程式沒有修改，之後彙整時要注意大小寫。
+
+### 訓練段估計（新電腦重新估計，快取在 `auto_period_cache/`）
+| 資料集 | 偵測主週期 | confidence | 最終候選 | 驗證集定案的額外訓練 |
+| --- | --- | --- | --- | --- |
+| ETTh2 | 24 | 0.818 | [24] | 0 次 |
+| Electricity | 24 | 0.879 | [24] | 0 次 |
+
+與步驟 3 在原電腦上的估計結果相同。
+
+### 測試結果（3 種子平均 ± 標準差；auto 與 default 的 w 都是 24）
+| 資料集 | H | MSE | MAE | 參數量 |
+| --- | --- | --- | --- | --- |
+| ETTh2 | 96 | 0.2888 ± 0.0050 | 0.3436 | 145 |
+| ETTh2 | 192 | 0.3407 ± 0.0034 | 0.3778 | 265 |
+| ETTh2 | 336 | 0.3592 ± 0.0028 | 0.3974 | 445 |
+| ETTh2 | 720 | 0.3821 ± 0.0010 | 0.4236 | 925 |
+| Electricity | 96 | 0.1387 ± 0.0002 | 0.2335 | 145 |
+| Electricity | 192 | 0.1511 ± 0.0001 | 0.2447 | 265 |
+| Electricity | 336 | 0.1662 ± 0.0002 | 0.2604 | 445 |
+| Electricity | 720 | 0.2056 ± 0.0008 | 0.2950 | 925 |
+
+- auto 與 default 逐個（H, 種子）比較：ETTh2 12 組中 7 組 MSE 完全相同，其餘最多差 1.19e-7；Electricity 12 組中 11 組完全相同，另一組差 1.49e-8。兩組平均的相對差都在 1.4e-5% 以內。與步驟 4 一樣，推測是 GPU 運算的非決定性，未驗證。
+- 參數量欄位是 `results.csv` 的 `params` 值；Electricity 有 321 個通道但參數量與 ETTh2 相同，因為 SparseTSF 的線性層跨通道共用。
+- 這些數字尚未與論文表格逐一對照。
+
+### 與原電腦中斷前結果的附帶對照
+`old_machine_interrupted/` 裡有完成的 H = 96、種子 2023（auto）log 可比：
+- Electricity：MSE 0.13890032470226288、MAE 0.23425976932048798，新舊電腦完全相同。
+- ETTh2：原電腦 MSE 0.294450581073761，新電腦 0.29445064067840576，差 5.96e-8；MAE 完全相同。
+- 這只是附帶觀察，中斷的結果沒有寫回 `results.csv`。和步驟 6 一樣，差異在 float32 最後一兩位，原因未查證。
+
+### 對照驗收
+- 第 2 項（主週期）：ETTh2、Electricity 都估出 24，通過（與步驟 3 相同）。
+- 第 4 項（不差於論文預設 w 超過 2%）：M1 的 w 與預設相同，差距約為 0，四個 H 都通過；額外訓練 0 次。
+- `epoch_time_s` 是在新電腦測得（ETTh2 每 epoch 約 0.41–0.48 秒，Electricity 約 10.7–16.7 秒），**不可與 ETTh1、ETTm1（原電腦）比較**。
