@@ -4,13 +4,16 @@
 # Usage (from the repo root):
 #   bash scripts/M1/ettm1.sh default "96 720" "2023"      # paper w = 4
 #   bash scripts/M1/ettm1.sh auto    "96 192 336 720" "2023 2024 2025"
+#   bash scripts/M1/ettm1.sh auto_v2 "96 192 336 720" "2023 2024 2025"   # --ap_version v2
 variant=${1:-auto}
 pred_lens=${2:-"96 192 336 720"}
 seeds=${3:-"2023 2024 2025"}
 
 mkdir -p logs/M1
 seq_len=720
-if [ "$variant" = "auto" ]; then extra="--auto_period"; else extra="--period_len 4"; fi
+if [ "$variant" = "auto" ]; then extra="--auto_period"
+elif [ "$variant" = "auto_v2" ]; then extra="--auto_period --ap_version v2"   # M1 v2 (devlog step 8)
+else extra="--period_len 4"; fi
 
 for pred_len in $pred_lens; do
   for seed in $seeds; do
