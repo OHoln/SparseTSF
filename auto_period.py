@@ -110,9 +110,10 @@ def _pick_divisors(p, max_divisor, max_final, how):
     return sorted(picked, reverse=True)
 
 
-# Named presets. v1 is the version used for every result up to 2026-12-06 and stays the
-# default so earlier results reproduce exactly; v2 adds the two changes chosen on
-# synthetic data / the validation split (docs/M1_devlog.md).
+# Named presets. v1 follows the spec literally (every result up to 2026-12-06); v2 adds the
+# two changes chosen on synthetic data / the validation split (docs/M1_devlog.md, step 8).
+# The pipeline default is v2 (run_longExp.py --ap_version, docs/M1_devlog.md step 14);
+# the keyword defaults of estimate_period() below are still the v1 values.
 PRESETS = {
     'v1': dict(peak_tol=0, divisor_pick='largest'),
     'v2': dict(peak_tol=1, divisor_pick='spread'),

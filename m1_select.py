@@ -45,7 +45,7 @@ def set_seed(seed):
 
 
 def ap_version(args):
-    return getattr(args, 'ap_version', 'v1')
+    return getattr(args, 'ap_version', 'v2')   # same default as run_longExp.py --ap_version
 
 
 def _cache_path(args):

@@ -10,7 +10,7 @@ seeds=${3:-"2023 2024 2025"}
 
 mkdir -p logs/M1
 seq_len=720
-if [ "$variant" = "auto" ]; then extra="--auto_period"; else extra="--period_len 24"; fi
+if [ "$variant" = "auto" ]; then extra="--auto_period --ap_version v1"; else extra="--period_len 24"; fi
 
 for pred_len in $pred_lens; do
   for seed in $seeds; do

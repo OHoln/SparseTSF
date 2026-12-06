@@ -11,7 +11,7 @@ seeds=${3:-"2023 2024 2025"}
 
 mkdir -p logs/M1
 seq_len=720
-if [ "$variant" = "auto" ]; then extra="--auto_period"
+if [ "$variant" = "auto" ]; then extra="--auto_period --ap_version v1"   # spec-literal v1 (explicit: pipeline default is v2)
 elif [ "$variant" = "auto_v2" ]; then extra="--auto_period --ap_version v2"   # M1 v2 (devlog step 8)
 else extra="--period_len 4"; fi
 

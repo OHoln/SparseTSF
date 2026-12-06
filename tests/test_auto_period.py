@@ -111,10 +111,25 @@ from auto_period import PRESETS  # noqa: E402
 V2 = PRESETS['v2']
 
 
-def test_v1_is_the_default():
+def test_function_default_is_v1_pipeline_default_is_v2():
+    # docs/M1_devlog.md step 14: estimate_period() keyword defaults stay the v1 values ...
     for s in range(3):
         x = syn.periodic([24, 168], seed=s)
         assert estimate_period(x, L).to_dict() == estimate_period(x, L, **PRESETS['v1']).to_dict()
+    # ... while the training pipeline defaults to v2
+    import argparse
+    import ast
+    import m1_select
+    assert m1_select.ap_version(argparse.Namespace()) == 'v2'
+    assert m1_select.ap_version(argparse.Namespace(ap_version='v1')) == 'v1'
+    # run_longExp.py parses argv at import time, so read its --ap_version default statically
+    with open(os.path.join(os.path.dirname(HERE), 'run_longExp.py'), encoding='utf-8') as f:
+        tree = ast.parse(f.read())
+    defaults = [kw.value.value for node in ast.walk(tree)
+                if isinstance(node, ast.Call) and getattr(node.func, 'attr', None) == 'add_argument'
+                and node.args and getattr(node.args[0], 'value', None) == '--ap_version'
+                for kw in node.keywords if kw.arg == 'default']
+    assert defaults == ['v2'], defaults
 
 
 def test_v2_flat_acf_long_period():
