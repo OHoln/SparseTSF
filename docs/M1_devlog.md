@@ -693,4 +693,9 @@
   - 與步驟 15 由抓取工具取得的數字**完全相同**。報告第 4.3 節改成列出原文數字，並與我們的結果並列。
 - **附錄 C.2 正文**（原文可讀到的部分）：w 太大時連接過於稀疏、表現變差；w = 1（全連接）比稀疏連接差；並表示「採用較密的稀疏策略會有幫助」。報告第 5.3 節的說法依此修正。
 - **更正步驟 15**：表 10 的標題寫明「括號內是 SparseTSF 的排名」，不是 w。步驟 15 說「每格對應哪個 w 讀不準」是抓取工具的誤讀；報告本來就沒有使用表 10，不受影響。
-- **沒能由 Claude 核對的**：5.1 節與附錄 A.2 的相關段落（抽取不到）。步驟 14 引用的內容是使用者查閱原文得到的，維持原狀。
+- ~~沒能由 Claude 核對的：5.1 節與附錄 A.2 的相關段落（抽取不到）。~~ 已補核對，見下。
+- **補核對（同日）**：使用者安裝 PDF 閱讀器後請 Claude 再試。系統中找不到可從命令列使用的閱讀器，讀取頁面需要的 `pdftoppm` 仍然沒有；但 Git 內附的 `pdftotext`（`C:/Program Files/Git/ucrt64/bin`，不是新安裝的）能完整抽出文字，用它核對：
+  - 5.1 節：把超長週期（例如超過 100）列為限制，原因是連接過於稀疏；並依附錄 C 的結論寫「in ultra-long period scenarios, a denser connected model would be a better choice」。與步驟 14、報告第 5.3 節的說法一致。
+  - 附錄 A.2：「The period w is set to the inherent cycle of the data (e.g., w = 24 for ETTh1) or to a smaller value if the data has an extremely long cycle (e.g., w = 4 for ETTm1).」沒有提到因數規則或挑選方法，與步驟 14 的說法一致。
+  - 表 8、9 的資料集名稱這次有抽出來：三列依序是 ETTm1、ETTm2、Weather，確認第 1 列是 ETTm1。
+  - 結論：報告引用的論文內容（表 9、附錄 A.2、C.2、5.1 節）都已對照原文，報告不用修改。
