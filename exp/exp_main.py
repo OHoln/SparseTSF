@@ -118,6 +118,7 @@ class Exp_Main(Exp_Basic):
 
         train_steps = len(train_loader)
         early_stopping = EarlyStopping(patience=self.args.patience, verbose=True)
+        self.epoch_times = []  # M1: seconds per training epoch, for results.csv
 
         model_optim = self._select_optimizer()
         criterion = self._select_criterion()
@@ -201,6 +202,7 @@ class Exp_Main(Exp_Basic):
                     adjust_learning_rate(model_optim, scheduler, epoch + 1, self.args, printout=False)
                     scheduler.step()
 
+            self.epoch_times.append(time.time() - epoch_time)
             print("Epoch: {} cost time: {}".format(epoch + 1, time.time() - epoch_time))
             train_loss = np.average(train_loss)
             vali_loss = self.vali(vali_data, vali_loader, criterion)
@@ -219,7 +221,7 @@ class Exp_Main(Exp_Basic):
                 print('Updating learning rate to {}'.format(scheduler.get_last_lr()[0]))
 
         best_model_path = path + '/' + 'checkpoint.pth'
-        self.model.load_state_dict(torch.load(best_model_path, map_location="cuda:0"))
+        self.model.load_state_dict(torch.load(best_model_path, map_location=self.device))
 
 
         return self.model
@@ -229,7 +231,7 @@ class Exp_Main(Exp_Basic):
 
         if test:
             print('loading model')
-            self.model.load_state_dict(torch.load(os.path.join('./checkpoints/' + setting, 'checkpoint.pth'), map_location="cuda:0"))
+            self.model.load_state_dict(torch.load(os.path.join('./checkpoints/' + setting, 'checkpoint.pth'), map_location=self.device))
 
         preds = []
         trues = []
@@ -321,7 +323,7 @@ class Exp_Main(Exp_Basic):
         # np.save(folder_path + 'pred.npy', preds)
         # np.save(folder_path + 'true.npy', trues)
         # np.save(folder_path + 'x.npy', inputx)
-        return
+        return mse, mae  # M1: returned so run_longExp.py can write results.csv
 
     def predict(self, setting, load=False):
         pred_data, pred_loader = self._get_data(flag='pred')

@@ -1,0 +1,88 @@
+{
+  "dataset": "exchange_rate",
+  "data_path": "exchange_rate.csv",
+  "train_shape": [
+    5311,
+    8
+  ],
+  "estimate": {
+    "w": 2,
+    "confidence": 0.9966642383470152,
+    "no_period": true,
+    "detected_period": null,
+    "final_candidates": [
+      2
+    ],
+    "candidates": [
+      {
+        "period": 4,
+        "fft_period": 4,
+        "amplitude": 77.98852879297665,
+        "acf": 0.9936722305958363,
+        "local_max": false,
+        "passed": false,
+        "merged_into": null
+      },
+      {
+        "period": 3,
+        "fft_period": 3,
+        "amplitude": 74.0933407738593,
+        "acf": 0.9951182694878634,
+        "local_max": false,
+        "passed": false,
+        "merged_into": null
+      },
+      {
+        "period": 2,
+        "fft_period": 2,
+        "amplitude": 71.34757388014668,
+        "acf": 0.9966642383470152,
+        "local_max": false,
+        "passed": false,
+        "merged_into": null
+      },
+      {
+        "period": 5,
+        "fft_period": 5,
+        "amplitude": 63.07255454144013,
+        "acf": 0.9922193903769647,
+        "local_max": false,
+        "passed": false,
+        "merged_into": null
+      },
+      {
+        "period": 174,
+        "fft_period": 177,
+        "amplitude": 58.366971447305765,
+        "acf": 0.7156254473911053,
+        "local_max": false,
+        "passed": false,
+        "merged_into": null
+      }
+    ],
+    "params": {
+      "L": 720,
+      "k": 5,
+      "acf_thr": 0.2,
+      "harm_ratio": 0.9,
+      "long_thr": 48,
+      "max_divisor": 24,
+      "max_final": 5,
+      "refine": true,
+      "N": 5310,
+      "peak_tol": 0,
+      "divisor_pick": "largest"
+    }
+  },
+  "selections": {
+    "seed2023_H96_linear_lr0.02_ep30_pat5_bs32": {
+      "candidates": [
+        2
+      ],
+      "val_mse": {},
+      "train_runs": 0,
+      "seconds": 0.0,
+      "w": 2
+    }
+  }
+}

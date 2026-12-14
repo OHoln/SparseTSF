@@ -1,0 +1,86 @@
+{
+  "dataset": "electricity",
+  "data_path": "electricity.csv",
+  "train_shape": [
+    18412,
+    321
+  ],
+  "estimate": {
+    "w": 24,
+    "confidence": 0.8785904957658538,
+    "no_period": false,
+    "detected_period": 24,
+    "final_candidates": [
+      24
+    ],
+    "candidates": [
+      {
+        "period": 24,
+        "fft_period": 24,
+        "amplitude": 2738.1363104683605,
+        "acf": 0.8785904957658538,
+        "local_max": true,
+        "passed": true,
+        "merged_into": null
+      },
+      {
+        "period": 12,
+        "fft_period": 12,
+        "amplitude": 2035.4748598212736,
+        "acf": -0.21899698055693745,
+        "local_max": false,
+        "passed": false,
+        "merged_into": null
+      },
+      {
+        "period": 8,
+        "fft_period": 8,
+        "amplitude": 1126.837761589546,
+        "acf": -0.07628989068905477,
+        "local_max": false,
+        "passed": false,
+        "merged_into": null
+      },
+      {
+        "period": 6,
+        "fft_period": 6,
+        "amplitude": 996.2984401530603,
+        "acf": 0.14077066211205247,
+        "local_max": false,
+        "passed": false,
+        "merged_into": null
+      },
+      {
+        "period": 4,
+        "fft_period": 4,
+        "amplitude": 939.408287187014,
+        "acf": 0.44211860131708125,
+        "local_max": false,
+        "passed": false,
+        "merged_into": null
+      }
+    ],
+    "params": {
+      "L": 720,
+      "k": 5,
+      "acf_thr": 0.2,
+      "harm_ratio": 0.9,
+      "long_thr": 48,
+      "max_divisor": 24,
+      "max_final": 5,
+      "refine": true,
+      "N": 18411
+    }
+  },
+  "selections": {
+    "seed2023_H96_linear_lr0.02_ep30_pat5_bs128": {
+      "candidates": [
+        24
+      ],
+      "val_mse": {},
+      "train_runs": 0,
+      "seconds": 0.0,
+      "w": 24
+    }
+  }
+}
