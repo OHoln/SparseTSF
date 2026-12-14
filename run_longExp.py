@@ -42,8 +42,9 @@ parser.add_argument('--ap_version', type=str, default='v2', choices=['v1', 'v2']
 parser.add_argument('--seed', type=int, default=None,
                     help='run a single seed instead of the first --itr seeds of fix_seed_list')
 parser.add_argument('--exp_name', type=str, default='M1', help='"exp" column of results.csv')
-parser.add_argument('--no_results_csv', action='store_true', default=False,
-                    help='do not append a row to results.csv')
+parser.add_argument('--results_csv', action='store_true', default=False,
+                    help='append one row per seed to results.csv (opt-in, so other scripts that call this '
+                         'entry point, e.g. E1/E2, do not write rows labelled M1)')
 
 
 # PatchTST
@@ -159,9 +160,11 @@ if args.is_training:
         exp.train(setting)
 
         print('>>>>>>>testing : {}<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'.format(setting))
-        mse, mae = exp.test(setting)
+        test_out = exp.test(setting)
 
-        if not args.no_results_csv:
+        # test_out is None when a caller swaps in an Exp whose test() returns nothing (E1's run_e1.py)
+        if args.results_csv and test_out is not None:
+            mse, mae = test_out
             from m1_select import append_result, dataset_name
             append_result(dict(
                 exp=args.exp_name, model=args.model, dataset=dataset_name(args), L=args.seq_len,

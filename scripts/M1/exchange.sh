@@ -36,6 +36,7 @@ for pred_len in $pred_lens; do
       --itr 1 --batch_size 32 --learning_rate 0.02 \
       --num_workers 0 \
       --seed $seed \
+      --results_csv \
       > logs/M1/Exchange_${variant}_${seq_len}_${pred_len}_seed${seed}.log 2>&1
     tail -n 1 logs/M1/Exchange_${variant}_${seq_len}_${pred_len}_seed${seed}.log
   done

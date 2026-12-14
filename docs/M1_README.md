@@ -68,7 +68,7 @@ python auto_period.py dataset/ETTh1.csv --train_rows 8640 --L 720
 | `--ap_k` | 5 | 頻譜候選數 k |
 | `--seed` | 無 | 只跑這一個種子；不給時沿用原本的 `--itr`（從 2023 開始的前 itr 個種子） |
 | `--exp_name` | `M1` | `results.csv` 的 `exp` 欄 |
-| `--no_results_csv` | 關 | 不寫入 `results.csv`（測試用） |
+| `--results_csv` | 關 | 寫入 `results.csv`（每個種子一列）；`scripts/M1/*.sh` 都有加。預設不寫，避免 E1/E2 等呼叫同一入口的腳本寫入標成 M1 的列 |
 
 閾值（ACF 0.2、諧波 0.9、超長週期 48）已依合成資料定案，寫死在 `auto_period.py`，沒有開成命令列參數。
 
@@ -119,7 +119,7 @@ python auto_period.py dataset/ETTh1.csv --train_rows 8640 --L 720
 | --- | --- | --- |
 | `models/SparseTSF.py` | **L 或 H 不整除 w 的裁切規則**：輸入只保留最後 n·w 點（n = ⌊L/w⌋，平均值也只用這段）；輸出預測 m·w 點（m = ⌈H/w⌉）後取前 H 點；加上 w 範圍檢查 | w 整除 L、H 時與原程式**完全相同**（`tests/test_crop_rule.py` 驗證 w = 24）。E2 掃描不整除的 w 也需要這個改動 |
 | `exp/exp_main.py` | `test()` 回傳 `(mse, mae)`；記錄每個 epoch 秒數；載入 checkpoint 時 `map_location` 改用 `self.device`（原本寫死 `cuda:0`） | 訓練與測試行為不變 |
-| `run_longExp.py` | 新增上表參數；checkpoint 資料夾名稱多了 `_w{period_len}`，避免不同 w 共用同一個 checkpoint；訓練後寫 `results.csv` | 不加新參數時行為與原本相同，但**每次執行都會寫一列 `results.csv`**（variant 為 `default`），不需要時加 `--no_results_csv` |
+| `run_longExp.py` | 新增上表參數；checkpoint 資料夾名稱多了 `_w{period_len}`，避免不同 w 共用同一個 checkpoint；加 `--results_csv` 時訓練後寫 `results.csv` | 不加新參數時行為與原本相同，不寫 `results.csv`；`exp.test()` 沒有回傳值時（例如 E1 換掉的 Exp）也照常執行 |
 | `.gitignore` | 加入 `checkpoints/` | — |
 
 測試集的 `drop_last = False`（論文附錄 D.1 的 bug 修正）官方程式本來就有，本分支沒有改動。

@@ -699,3 +699,34 @@
   - 附錄 A.2：「The period w is set to the inherent cycle of the data (e.g., w = 24 for ETTh1) or to a smaller value if the data has an extremely long cycle (e.g., w = 4 for ETTm1).」沒有提到因數規則或挑選方法，與步驟 14 的說法一致。
   - 表 8、9 的資料集名稱這次有抽出來：三列依序是 ETTm1、ETTm2、Weather，確認第 1 列是 ETTm1。
   - 結論：報告引用的論文內容（表 9、附錄 A.2、C.2、5.1 節）都已對照原文，報告不用修改。
+
+## 步驟 17：簡單測試「最小平方閉式解代替訓練」能否用來挑 w（2026-12-10）
+
+起因：簡報限制頁把「用最小平方閉式解代替訓練，快速比較」列為降低挑選成本的可能解法，使用者要求先簡單測試是否可行（不要求嚴謹實驗）。
+
+- 近似模型：SparseTSF linear **去掉滑動聚合（conv1d）**，只保留「減平均 → 依 w 重排 → 共享線性層 n → m → 加回平均」。
+- 擬合：在訓練段所有窗口上解 ridge 最小平方（λ = 1e-3 × 窗口數），H = 96、L = 720；在驗證段算 MSE。正規化方式與 data_loader 相同（只用訓練段 fit StandardScaler）。測試集沒有使用。
+- 對照：步驟 12 v2 的實際挑選結果（種子 2023、H = 96、每個候選完整訓練一次，`auto_period_cache/*_v2.json`）。
+- 腳本放在 scratchpad（`closed_form.py`），不進 repo；CPU（numpy）執行。
+
+| 資料集 | w | 閉式解驗證 MSE | 訓練後驗證 MSE |
+|---|---|---|---|
+| ETTm1 | 24 / 12 / 8 / 4 / 2 | 0.4460 / 0.4200 / 0.4101 / 0.3995 / 0.3934 | 0.4332 / 0.4049 / 0.3998 / 0.3929 / 0.3906 |
+| Weather | 24 / 16 / 8 / 4 / 2 | 0.4585 / 0.4428 / 0.4260 / 0.4161 / 0.4115 | 0.4288 / 0.4249 / 0.4172 / 0.4159 / 0.4115 |
+
+- **排名兩個資料集都和實際訓練完全相同**（都選 w = 2）。閉式解的 MSE 比訓練後略高（少了 conv 那層），但只用來排序時不影響結果。
+- 時間：ETTm1 5 個候選共約 12 秒（訓練挑選 198 秒），Weather 約 35 秒（訓練挑選 292 秒）。兩者硬體不同（CPU vs GPU 訓練），只能看量級。
+- 限制：只測 2 個資料集、1 種設定（H = 96）、1 個 λ；ETTm1、Weather 的候選 MSE 都隨 w 單調變化，比較容易排對。沒有把它接進 `m1_select.py`，正式挑選流程不變。
+
+## 步驟 18：匯入 E1/E2 分支，並讓 run_longExp.py 與 E1/E2 相容（2026-12-14）
+
+- 組員的 E1/E2 程式在 `ken-jui-lin/SparseTSF`（commit 21c89c2，「Add files via upload」），整包放在子資料夾 `SparseTSF-E1-E2-Git/`，與本 repo 沒有共同歷史。忽略換行符號後，和官方 `956823c` 相比只多了 `E1/`、`E2/`、`README_E1_E2.md`。
+- 從 `main` 開分支 `e1-e2-experiments`，只加入這 9 個檔案（作者記為組員），已推到 `origin`。用 `git merge-tree` 試合併到 `m1-auto-period`：沒有衝突。
+- 讀程式發現兩個合併後的行為問題（未實際重跑 E1/E2 驗證）：
+  1. E1 換掉 `Exp_Main`，它的 `test()` 不回傳值；M1 版 `run_longExp.py` 寫 `mse, mae = exp.test(setting)`，會 TypeError。
+  2. E2 直接呼叫 `run_longExp.py`；M1 版預設每次都寫一列 `results.csv`（exp = M1），會混進 M1 的結果。
+- 修改（只改 M1 的檔案，不動 E1/E2）：
+  - `--no_results_csv` 改成 opt-in 的 `--results_csv`：預設不寫 `results.csv`。`scripts/M1/*.sh` 七個腳本都加上 `--results_csv`，M1 的執行結果照舊寫入。
+  - `exp.test()` 回傳 None 時不寫 `results.csv`，也不報錯。
+  - `docs/M1_README.md` 的參數表同步更新。
+- 測試（ETTh1、H = 96、1 epoch，腳本在 scratchpad 的 `test_results_flag.py`，不進 repo）：不加參數 → `results.csv` 不變；`test()` 回傳 None 加參數 → 不報錯、不變；加參數 → 多一列（寫到暫存複本）。測試留下的 checkpoint 與 `result.txt` 紀錄已刪除。
