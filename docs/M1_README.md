@@ -67,8 +67,9 @@ python auto_period.py dataset/ETTh1.csv --train_rows 8640 --L 720
 | `--ap_version` | `v2` | `v2` 為主要方法；`v1` 為照 spec 字面實作的對照組 |
 | `--ap_k` | 5 | 頻譜候選數 k |
 | `--seed` | 無 | 只跑這一個種子；不給時沿用原本的 `--itr`（從 2023 開始的前 itr 個種子） |
-| `--exp_name` | `M1` | `results.csv` 的 `exp` 欄 |
+| `--exp_name` | 不給時為 `M1` | `results.csv` 的 `exp` 欄；明確給值時也會寫入 `results.csv`（M2 的 `scripts/M2/run.py` 用這個方式） |
 | `--results_csv` | 關 | 寫入 `results.csv`（每個種子一列）；`scripts/M1/*.sh` 都有加。預設不寫，避免 E1/E2 等呼叫同一入口的腳本寫入標成 M1 的列 |
+| `--no_results_csv` | 關 | 一律不寫 `results.csv`，優先於上面兩個參數（冒煙測試用） |
 
 閾值（ACF 0.2、諧波 0.9、超長週期 48）已依合成資料定案，寫死在 `auto_period.py`，沒有開成命令列參數。
 
