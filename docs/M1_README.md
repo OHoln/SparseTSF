@@ -17,7 +17,7 @@ SparseTSF 原本要人工指定週期 w（`--period_len`）。M1 只用**訓練�
 
 開發與實驗所用的版本：Python 3.12、torch 2.7.0+cu128（RTX 50 系列需要 cu128）、numpy 1.26.3、pandas 2.2.3、scikit-learn 1.4.2、matplotlib 3.9.0。其他版本未測試。
 
-資料集放在 `dataset/`（已在 `.gitignore`），檔名沿用官方：`ETTh1.csv`、`ETTh2.csv`、`ETTm1.csv`、`electricity.csv`、`weather.csv`、`exchange_rate.csv`、`traffic.csv`。下載方式見根目錄 `README.md`。
+資料集放在 `dataset/`（已在 `.gitignore`），檔名沿用官方：`ETTh1.csv`、`ETTh2.csv`、`ETTm1.csv`、`electricity.csv`、`weather.csv`、`exchange_rate.csv`、`traffic.csv`。下載方式見根目錄 `readme.md`。
 
 以下指令都在 repo 根目錄執行。
 
