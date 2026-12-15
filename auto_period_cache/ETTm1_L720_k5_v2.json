@@ -1,0 +1,102 @@
+{
+  "dataset": "ETTm1",
+  "data_path": "ETTm1.csv",
+  "train_shape": [
+    34560,
+    7
+  ],
+  "estimate": {
+    "w": 24,
+    "confidence": 0.766595245448974,
+    "no_period": false,
+    "detected_period": 96,
+    "final_candidates": [
+      24,
+      12,
+      8,
+      4,
+      2
+    ],
+    "candidates": [
+      {
+        "period": 96,
+        "fft_period": 96,
+        "amplitude": 927.6891490625692,
+        "acf": 0.766595245448974,
+        "local_max": true,
+        "passed": true,
+        "merged_into": null
+      },
+      {
+        "period": 12,
+        "fft_period": 12,
+        "amplitude": 843.3331370558253,
+        "acf": 0.8019010065863993,
+        "local_max": false,
+        "passed": false,
+        "merged_into": null
+      },
+      {
+        "period": 48,
+        "fft_period": 48,
+        "amplitude": 835.8750760167416,
+        "acf": 0.49684913170751827,
+        "local_max": false,
+        "passed": false,
+        "merged_into": null
+      },
+      {
+        "period": 32,
+        "fft_period": 32,
+        "amplitude": 776.2551395498405,
+        "acf": 0.5422287362209361,
+        "local_max": false,
+        "passed": false,
+        "merged_into": null
+      },
+      {
+        "period": 14,
+        "fft_period": 14,
+        "amplitude": 755.8255076763907,
+        "acf": 0.768650959070949,
+        "local_max": false,
+        "passed": false,
+        "merged_into": null
+      }
+    ],
+    "params": {
+      "L": 720,
+      "k": 5,
+      "acf_thr": 0.2,
+      "harm_ratio": 0.9,
+      "long_thr": 48,
+      "max_divisor": 24,
+      "max_final": 5,
+      "refine": true,
+      "N": 34559,
+      "peak_tol": 1,
+      "divisor_pick": "spread"
+    }
+  },
+  "selections": {
+    "seed2023_H96_linear_lr0.02_ep30_pat5_bs256": {
+      "candidates": [
+        24,
+        12,
+        8,
+        4,
+        2
+      ],
+      "val_mse": {
+        "24": 0.43320798873901367,
+        "12": 0.4048842191696167,
+        "8": 0.3997984826564789,
+        "4": 0.39286088943481445,
+        "2": 0.3906184434890747
+      },
+      "train_runs": 5,
+      "seconds": 197.54670929908752,
+      "w": 2
+    }
+  }
+}
