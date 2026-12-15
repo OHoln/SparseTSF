@@ -1,3 +1,7 @@
+# Group project extensions
+
+See [GitHub handoff / reproduction guide](README_GITHUB.md) and [M2 notes](README_M2.md).
+
 # SparseTSF
 
 
