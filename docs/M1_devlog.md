@@ -730,3 +730,10 @@
   - `exp.test()` 回傳 None 時不寫 `results.csv`，也不報錯。
   - `docs/M1_README.md` 的參數表同步更新。
 - 測試（ETTh1、H = 96、1 epoch，腳本在 scratchpad 的 `test_results_flag.py`，不進 repo）：不加參數 → `results.csv` 不變；`test()` 回傳 None 加參數 → 不報錯、不變；加參數 → 多一列（寫到暫存複本）。測試留下的 checkpoint 與 `result.txt` 紀錄已刪除。
+
+## 步驟 19：合併 M2，並讓 results.csv 的寫入規則與 M2 相容（2026-12-15）
+
+- M2 分支（`origin/M2`）是以舊版 M1（等同 `7131f50`）為底再加上 M2，與 `integration` 試合併有 12 個檔案衝突。處理方式：`docs/M1_*` 與 `scripts/M1/*.sh` 保留現在的 M1；`exp/exp_main.py` 用 M2 的版本（= M1 + M2 的新增）；`run_longExp.py` 合併兩邊；`results.csv` 保留原本 180 列 M1，後面接 M2 的 41 列（M2 那份 M1 資料只有浮點數格式不同，差距 ≤ 4.5e-16）。
+- 步驟 18 把 `results.csv` 改成加 `--results_csv` 才寫，但 M2 的 `scripts/M2/run.py` 依賴舊預設（正式實驗靠預設寫入、冒煙測試加 `--no_results_csv`），並會傳 `--exp_name M2`。改成：有 `--results_csv` 或明確給 `--exp_name` 時寫入，`--no_results_csv` 一律不寫；`exp` 欄不給時為 M1。不改 M2 的檔案（commit 655715d）。
+- 環境變動：本機 NumPy 已是 2.5.5（CLAUDE.md 記為 1.26.3，不是本步驟安裝的）。官方 `utils/tools.py` 的 `np.Inf` 在 NumPy 2 已移除，M1 分支單獨執行訓練會出錯；M2 已把它改成 `np.inf`，合併後的 `integration` 可執行。
+- 在合併後的 `integration` 測試：`test_auto_period` 15/15、`test_crop_rule` 4/4、`test_m2` 通過；ETTh1、H = 96、1 epoch 冒煙測試：不加參數、E1 式 `test()` 回傳 None 都不寫入；`--results_csv` 寫 M1 列；`--exp_name M2` 寫 M2 列；加 `--no_results_csv` 不寫；`SparseTSF_M2` 模型可訓練並寫出 M2 列（參數量 2822，與 M2 README 相同）。測試寫入都導到暫存複本，真正的 `results.csv` 沒有變動。E1、E2、M2 的正式實驗都沒有重跑。
