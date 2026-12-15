@@ -1,6 +1,71 @@
-# Group project extensions
+# SparseTSF 期末專題：週期設定的自動化與延伸實驗
 
-See [GitHub handoff / reproduction guide](README_GITHUB.md) and [M2 notes](README_M2.md).
+本 repo 以官方 [SparseTSF](https://github.com/lss-1138/SparseTSF)（ICML 2024）為基礎，做了兩項方法改進（M1、M2）與兩項延伸實驗（E1、E2）。
+官方原始程式碼保留在 tag [`official-base`](https://github.com/OHoln/SparseTSF/tree/official-base)（官方 commit `956823c`），官方 README 原文附在本頁最後。
+
+## 專題內容
+
+| 工作項 | 在做什麼 | 主要程式 | 說明文件 | 結果 |
+| --- | --- | --- | --- | --- |
+| **M1** 自動估計週期 w | 只用訓練集估出週期 w：差分 → rFFT 找候選 → ACF 驗證 → 合併諧波 → 超長週期改取因數 → 多個候選時用驗證集挑選 | `auto_period.py`、`m1_select.py`、`scripts/M1/` | [`docs/M1_README.md`](docs/M1_README.md)、[`docs/M1_report.md`](docs/M1_report.md) | `results.csv`（`exp = M1`）、[`docs/M1_summary.md`](docs/M1_summary.md) |
+| **M2** 多週期 Softmax 融合 | 同時用多個週期各自預測，再以可學習的 Softmax 權重加權融合 | `models/SparseTSF_M2.py`、`scripts/M2/` | [`README_M2.md`](README_M2.md)、[`README_GITHUB.md`](README_GITHUB.md) | `results.csv`（`exp = M2`）、`experiment_records/M2/` |
+| **E1** 訓練資料穩健性 | 減少或擾動訓練資料（小樣本、雜訊、缺失、離群值），比較 SparseTSF、DLinear、FITS | `E1/run_e1.py` | [`README_E1_E2.md`](README_E1_E2.md) | [`E1/results.csv`](E1/results.csv) |
+| **E2** 週期敏感度 | 固定其他設定，只換週期 w，看測試 MSE 的變化 | `E2/run_e2.py` | [`README_E1_E2.md`](README_E1_E2.md) | [`E2/results.csv`](E2/results.csv) |
+
+## 主要結果
+
+所有數字都是測試集 MSE 的種子平均，輸入長度 L = 720。完整數字見各工作項的結果檔。
+
+**M1**（種子 2023、2024、2025）
+- 小時資料（ETTh1、ETTh2、Electricity、Traffic）都估出 w = 24，與論文相同，不需要額外訓練。
+- 長週期資料（ETTm1、Weather）偵測到 96、144，改從因數中由驗證集選出 w = 2。和論文的 w = 4 相比，8 組（2 個資料集 × 4 個預測長度）中 6 組 MSE 較低，最差的一組高 0.35%；代價是參數量約為 4 倍。
+- Exchange 判定為沒有週期。
+
+**M2**（種子 2023、2024、2025；與論文 w 的 SparseTSF 比較，來源 `experiment_records/M2/matched_comparison.csv`）
+
+| 資料集 | M2 週期組合 | H = 96 | H = 720 |
+| --- | --- | --- | --- |
+| ETTh1 | 6, 12, 24, 48, 168 | +2.08% | +0.45% |
+| ETTh2 | 6, 12, 24, 48, 168 | −3.72% | −0.46% |
+| Electricity | 6, 12, 24, 48, 168 | −2.37% | −0.81%（只有 2 個種子） |
+| ETTm1 | 6, 12, 24, 48, 168 | +0.05% | +0.16% |
+| ETTm1 | M1 的候選 24, 12, 8, 4, 2 | −1.54% | −0.43% |
+| Weather | 6, 12, 24, 48, 168 | +0.77% | +0.49% |
+| Weather | M1 的候選 24, 16, 8, 4, 2 | −0.68% | +0.05% |
+
+負值代表比論文設定好。M2 的參數量較多（例如 H = 96 時 2,822，論文 w = 24 為 145）。Electricity H = 720 種子 2025 沒有跑完，未用估計值補上。
+
+**E1**（ETTh1、H = 96、種子 0、1、2）：九種訓練資料條件下，SparseTSF 的 MSE 都低於 DLinear 和 FITS。只用 5% 訓練資料時，SparseTSF 為 0.368，DLinear 升到 0.655。
+
+**E2**（ETTh1、H = 96、種子 0、1、2）：w = 24 最好（0.3627）；w 換成 2、3、4、8、12 時 MSE 高 3.24%–5.23%。
+
+## 執行
+
+1. 安裝套件：`python -m pip install -r requirements.txt`。
+2. 下載資料集（下方官方 README 的 Data Preparation），CSV 直接放在 `dataset/`，例如 `dataset/ETTh1.csv`。資料集、checkpoint 與訓練產物不放進 repo。
+3. 依工作項執行，指令都在 repo 根目錄下：
+   - M1：`bash scripts/M1/ettm1.sh auto_v2 "96 192 336 720" "2023 2024 2025"`，其他資料集與參數見 [`docs/M1_README.md`](docs/M1_README.md)。
+   - M2：`python scripts/M2/run.py --datasets ETTh1 --horizons 96 720`，詳見 [`README_GITHUB.md`](README_GITHUB.md)。
+   - E1、E2：`python E1/run_e1.py`、`python E2/run_e2.py --output E2/rerun.csv`，E1 的資料放在 `E1/dataset/`，詳見 [`README_E1_E2.md`](README_E1_E2.md)。
+4. 測試：`python tests/test_auto_period.py`、`python tests/test_crop_rule.py`、`python -m unittest discover -s tests -p test_m2.py`。
+
+`run_longExp.py` 只在加上 `--results_csv` 或 `--exp_name` 時，才會把結果追加到 `results.csv`。
+M1、M2 的腳本已經帶上這些參數；E1、E2 另外寫入自己的 CSV，不會混進 `results.csv`。
+
+## 分支
+
+| 分支 / tag | 內容 |
+| --- | --- |
+| `main` | 最終版本：M1、M2、E1、E2 全部合併 |
+| `integration` | 合併用的分支，目前與 `main` 相同 |
+| `m1-auto-period` | M1 的開發分支 |
+| `M2` | M2 的開發分支 |
+| `e1-e2-experiments` | E1、E2 的程式 |
+| tag `official-base` | 官方 SparseTSF 原始程式碼 |
+
+---
+
+# 以下為官方 SparseTSF README（原文）
 
 # SparseTSF
 
