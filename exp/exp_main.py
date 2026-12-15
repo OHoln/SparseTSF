@@ -1,6 +1,6 @@
 from data_provider.data_factory import data_provider
 from exp.exp_basic import Exp_Basic
-from models import Informer, Autoformer, Transformer, DLinear, Linear, PatchTST, SparseTSF
+from models import Informer, Autoformer, Transformer, DLinear, Linear, PatchTST, SparseTSF, SparseTSF_M2
 from utils.tools import EarlyStopping, adjust_learning_rate, visual, test_params_flop
 from utils.metrics import metric
 
@@ -32,13 +32,31 @@ class Exp_Main(Exp_Basic):
             'DLinear': DLinear,
             'Linear': Linear,
             'PatchTST': PatchTST,
-            'SparseTSF': SparseTSF
+            'SparseTSF': SparseTSF,
+            'SparseTSF_M2': SparseTSF_M2
         }
         model = model_dict[self.args.model].Model(self.args).float()
 
         if self.args.use_multi_gpu and self.args.use_gpu:
             model = nn.DataParallel(model, device_ids=self.args.device_ids)
         return model
+
+    def _m2_model(self):
+        return self.model.module if isinstance(self.model, nn.DataParallel) else self.model
+
+    def _log_m2(self, setting, epoch, stage):
+        if self.args.model != 'SparseTSF_M2':
+            return
+        import csv
+        model = self._m2_model()
+        os.makedirs('m2_weights', exist_ok=True)
+        path = os.path.join('m2_weights', setting + '.csv')
+        with open(path, 'w' if stage == 'initial' else 'a', newline='') as f:
+            writer = csv.writer(f)
+            if stage == 'initial':
+                writer.writerow(['epoch', 'stage', 'w', 'alpha', 'weight'])
+            for w, a, b in zip(model.periods, model.alpha.detach().cpu().tolist(), model.get_weights().detach().cpu().tolist()):
+                writer.writerow([epoch, stage, w, a, b])
 
     def _get_data(self, flag):
         data_set, data_loader = data_provider(self.args, flag)
@@ -132,6 +150,7 @@ class Exp_Main(Exp_Basic):
                                             epochs=self.args.train_epochs,
                                             max_lr=self.args.learning_rate)
 
+        self._log_m2(setting, 0, "initial")
         for epoch in range(self.args.train_epochs):
             iter_count = 0
             train_loss = []
@@ -182,6 +201,9 @@ class Exp_Main(Exp_Basic):
                     loss = criterion(outputs, batch_y)
                     train_loss.append(loss.item())
 
+                if self.args.model == 'SparseTSF_M2' and self.args.entropy_lambda:
+                    loss = loss + self.args.entropy_lambda * self._m2_model().entropy()
+
                 if (i + 1) % 100 == 0:
                     print("\titers: {0}, epoch: {1} | loss: {2:.7f}".format(i + 1, epoch + 1, loss.item()))
                     speed = (time.time() - time_now) / iter_count
@@ -203,6 +225,7 @@ class Exp_Main(Exp_Basic):
                     scheduler.step()
 
             self.epoch_times.append(time.time() - epoch_time)
+            self._log_m2(setting, epoch + 1, "train")
             print("Epoch: {} cost time: {}".format(epoch + 1, time.time() - epoch_time))
             train_loss = np.average(train_loss)
             vali_loss = self.vali(vali_data, vali_loader, criterion)
@@ -224,9 +247,14 @@ class Exp_Main(Exp_Basic):
         self.model.load_state_dict(torch.load(best_model_path, map_location=self.device))
 
 
+        self._log_m2(setting, -1, "best_checkpoint")
         return self.model
 
     def test(self, setting, test=0):
+        # Match the memory-safe evaluation used in the Electricity H=720 notebook.
+        if (self.args.model == "SparseTSF_M2" and self.args.pred_len == 720
+                and os.path.basename(self.args.data_path).lower() == "electricity.csv"):
+            return self.test_streaming(setting, test)
         test_data, test_loader = self._get_data(flag='test')
 
         if test:
@@ -324,6 +352,125 @@ class Exp_Main(Exp_Basic):
         # np.save(folder_path + 'true.npy', trues)
         # np.save(folder_path + 'x.npy', inputx)
         return mse, mae  # M1: returned so run_longExp.py can write results.csv
+
+    def test_streaming(self, setting, test=0):
+        test_data, test_loader = self._get_data(flag='test')
+
+        if test:
+            print('loading model')
+            self.model.load_state_dict(torch.load(os.path.join('./checkpoints/' + setting, 'checkpoint.pth'), map_location=self.device))
+
+        # Streaming evaluation: avoid storing all predictions in RAM
+        abs_error_sum = 0.0
+        squared_error_sum = 0.0
+        true_sum = 0.0
+        true_squared_sum = 0.0
+        total_values = 0
+
+        folder_path = './test_results/' + setting + '/'
+        if not os.path.exists(folder_path):
+            os.makedirs(folder_path)
+
+        self.model.eval()
+
+        with torch.no_grad():
+            for i, (batch_x, batch_y, batch_x_mark, batch_y_mark) in enumerate(test_loader):
+
+                batch_x = batch_x.float().to(self.device)
+                batch_y = batch_y.float().to(self.device)
+
+                batch_x_mark = batch_x_mark.float().to(self.device)
+                batch_y_mark = batch_y_mark.float().to(self.device)
+
+                dec_inp = torch.zeros_like(
+                    batch_y[:, -self.args.pred_len:, :]
+                ).float()
+
+                dec_inp = torch.cat(
+                    [batch_y[:, :self.args.label_len, :], dec_inp],
+                    dim=1
+                ).float().to(self.device)
+
+                if self.args.use_amp:
+                    with torch.cuda.amp.autocast():
+                        if any(substr in self.args.model for substr in {'Linear', 'TST', 'SparseTSF'}):
+                            outputs = self.model(batch_x)
+                        else:
+                            if self.args.output_attention:
+                                outputs = self.model(batch_x, batch_x_mark, dec_inp, batch_y_mark)[0]
+                            else:
+                                outputs = self.model(batch_x, batch_x_mark, dec_inp, batch_y_mark)
+                else:
+                    if any(substr in self.args.model for substr in {'Linear', 'TST', 'SparseTSF'}):
+                        outputs = self.model(batch_x)
+                    else:
+                        if self.args.output_attention:
+                            outputs = self.model(batch_x, batch_x_mark, dec_inp, batch_y_mark)[0]
+                        else:
+                            outputs = self.model(batch_x, batch_x_mark, dec_inp, batch_y_mark)
+
+                f_dim = -1 if self.args.features == 'MS' else 0
+
+                outputs = outputs[:, -self.args.pred_len:, f_dim:]
+                batch_y = batch_y[:, -self.args.pred_len:, f_dim:]
+
+                pred = outputs.detach().cpu().numpy()
+                true = batch_y.detach().cpu().numpy()
+
+                # Accumulate metrics using float64 for numerical stability
+                diff = pred.astype(np.float64) - true.astype(np.float64)
+
+                abs_error_sum += np.abs(diff).sum(dtype=np.float64)
+                squared_error_sum += np.square(diff).sum(dtype=np.float64)
+
+                true_sum += true.sum(dtype=np.float64)
+                true_squared_sum += np.square(true.astype(np.float64)).sum(dtype=np.float64)
+
+                total_values += true.size
+
+                # Keep original visualization behavior
+                if i % 20 == 0:
+                    input_np = batch_x.detach().cpu().numpy()
+                    gt = np.concatenate(
+                        (input_np[0, :, -1], true[0, :, -1]), axis=0
+                    )
+                    pd = np.concatenate(
+                        (input_np[0, :, -1], pred[0, :, -1]), axis=0
+                    )
+                    visual(gt, pd, os.path.join(folder_path, str(i) + '.pdf'))
+
+                del pred, true, diff, outputs
+
+        if self.args.test_flop:
+            test_params_flop(self.model, (batch_x.shape[1], batch_x.shape[2]))
+            exit()
+
+        if total_values == 0:
+            raise RuntimeError("Test loader produced no samples.")
+
+        # Calculate global metrics
+        mae = abs_error_sum / total_values
+        mse = squared_error_sum / total_values
+        rmse = np.sqrt(mse)
+
+        true_variance_sum = (
+            true_squared_sum - true_sum * true_sum / total_values
+        )
+        rse_denominator = np.sqrt(max(true_variance_sum, 0.0))
+
+        rse = (
+            np.sqrt(squared_error_sum) / rse_denominator
+            if rse_denominator > 0 else np.nan
+        )
+
+        print('mse:{}, mae:{}, rse:{}'.format(mse, mae, rse))
+
+        with open("result.txt", 'a') as f:
+            f.write(setting + "  \n")
+            f.write('mse:{}, mae:{}, rse:{}'.format(mse, mae, rse))
+            f.write('\n\n')
+
+        return mse, mae
 
     def predict(self, setting, load=False):
         pred_data, pred_loader = self._get_data(flag='pred')

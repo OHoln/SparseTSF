@@ -105,6 +105,9 @@ parser.add_argument('--use_multi_gpu', type=int, help='use multiple gpus', defau
 parser.add_argument('--devices', type=str, default='0,1', help='device ids of multile gpus')
 parser.add_argument('--test_flop', action='store_true', default=False, help='See utils/tools for usage')
 
+parser.add_argument('--period_list', default='6,12,24,48,168')
+parser.add_argument('--entropy_lambda', type=float, default=0.0)
+parser.add_argument('--m2_variant', default='fixed')
 args = parser.parse_args()
 
 # random seed
@@ -122,7 +125,9 @@ if args.use_gpu and args.use_multi_gpu:
 Exp = Exp_Main
 
 # M1: the period comes from the training split (+ validation choice among candidates)
-variant = 'default'
+variant = args.m2_variant + '_entropy' + str(args.entropy_lambda) if args.model == 'SparseTSF_M2' else (args.m2_variant if args.exp_name == 'M2' else 'default')
+if args.model == 'SparseTSF_M2' and args.auto_period:
+    parser.error('Use --period_list for M2, not --auto_period')
 if args.auto_period:
     from m1_select import select_period
     args.period_len, _ = select_period(args, Exp)
@@ -144,8 +149,8 @@ def make_setting(ii, seed):
         args.seq_len,
         args.pred_len,
         args.model_type,
-        args.period_len,
-        args.des,
+        args.period_list.replace(',', '-') if args.model == 'SparseTSF_M2' else args.period_len,
+        args.des + ('_' + variant if args.model == 'SparseTSF_M2' else ''),
         ii,
         seed)
 
@@ -172,7 +177,7 @@ if args.is_training:
             from m1_select import append_result, dataset_name
             append_result(dict(
                 exp=args.exp_name or 'M1', model=args.model, dataset=dataset_name(args), L=args.seq_len,
-                H=args.pred_len, w=args.period_len, variant=variant, train_ratio=1.0,
+                H=args.pred_len, w=args.period_list if args.model == 'SparseTSF_M2' else args.period_len, variant=variant, train_ratio=1.0,
                 corruption='none', seed=seed, mse=float(mse), mae=float(mae),
                 params=sum(p.numel() for p in exp.model.parameters()),
                 epoch_time_s=float(np.mean(exp.epoch_times))))
